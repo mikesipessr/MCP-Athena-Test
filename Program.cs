@@ -113,13 +113,14 @@ while (true)
         }
         else if (completion.Value?.FinishReason == ChatFinishReason.ToolCalls)
         {
-            // Handle tool call (e.g., OpenWeatherMap function)
-            ChatToolCall toolCall = completion.Value.ToolCalls[0];
-            string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
+            conversationMessages.Add(new AssistantChatMessage(completion));
 
-            conversationMessages.Add(
-                new FunctionChatMessage(toolCall.FunctionName, chatToolOutput)
-            );
+            foreach (ChatToolCall toolCall in completion.Value.ToolCalls)
+            {
+                string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
+
+                conversationMessages.Add(new ToolChatMessage(toolCall.Id, chatToolOutput));
+            }
 
             continue;
         }
