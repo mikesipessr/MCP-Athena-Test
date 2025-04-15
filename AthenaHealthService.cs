@@ -1,5 +1,4 @@
 ﻿using System.Net.Http.Headers;
-using System.Text;
 using Newtonsoft.Json;
 using TestToolsUse.Models;
 
@@ -16,6 +15,9 @@ namespace TestToolsUse
 
         private readonly HttpClient _httpClient;
 
+        private TokenResponse _cachedToken;
+        private DateTime _cachedTokenExpiresUtc;
+
         public AthenaHealthService(string grantType, string clientId, string clientSecret, string scope, string accountNumber)
         {
             _grantType = grantType;
@@ -29,6 +31,12 @@ namespace TestToolsUse
         // Method to get the OAuth token.
         private async Task<TokenResponse> GetOAuthTokenAsync()
         {
+            // If we already have a token and it hasn't expired yet, return it
+            if (_cachedToken != null && DateTime.UtcNow < _cachedTokenExpiresUtc)
+            {
+                return _cachedToken;
+            }
+
             string tokenUrl = "https://api.preview.platform.athenahealth.com/oauth2/v1/token";
             var formContent = new FormUrlEncodedContent(new Dictionary<string, string>
             {
@@ -39,6 +47,7 @@ namespace TestToolsUse
             });
 
             HttpResponseMessage response = await _httpClient.PostAsync(tokenUrl, formContent);
+
             if (!response.IsSuccessStatusCode)
             {
                 throw new Exception($"Error retrieving token: {response.StatusCode} - {response.ReasonPhrase}");
@@ -46,7 +55,24 @@ namespace TestToolsUse
 
             string content = await response.Content.ReadAsStringAsync();
             TokenResponse tokenResponse = JsonConvert.DeserializeObject<TokenResponse>(content);
-            return tokenResponse;
+
+            // Cache the token
+            _cachedToken = tokenResponse;
+
+            // If 'expires_in' is present, store the calculated expiry time 
+            if (tokenResponse.ExpiresIn > 0)
+            {
+                _cachedTokenExpiresUtc = DateTime.UtcNow.AddSeconds(tokenResponse.ExpiresIn - 60);
+                // Subtract 60 so we refresh a bit before official expiry 
+                // (prevents edge-case requests right when the token expires).
+            }
+            else
+            {
+                // fallback: if no 'expires_in', pick a default or keep it indefinite
+                _cachedTokenExpiresUtc = DateTime.UtcNow.AddMinutes(30);
+            }
+
+            return _cachedToken;
         }
 
         /// <summary>
