@@ -58,6 +58,7 @@ var functionMap = toolDefinitions.ToDictionary(
     d => d.Implementation
 );
 
+var circuitBreaker = new CircuitBreaker();
 
 while (true)
 {
@@ -93,42 +94,43 @@ while (true)
     while (true)
     {
         // Send the prompt to the chat client and await a response
-        var completion = await client.CompleteChatAsync(conversationMessages, options);
+        var res = await circuitBreaker.LLMCircuitBreaker(client, conversationMessages, options);
 
-        if (completion?.Value == null)
+        if (res.Success)
         {
-            Console.WriteLine("No response from model.");
-            break;
+            if (res.Data == null)
+            {
+                Console.WriteLine("No response from model.");
+                break;
+            }
+
+            var finishReason = res.Data.FinishReason;
+
+            // Handle different completion reasons
+            if (finishReason == ChatFinishReason.Stop)
+            {
+                ConsoleHelper.WriteToConsole($"Response:");
+                ConsoleHelper.WriteToConsole(res.Data.Content[0].Text);
+                Console.WriteLine();
+                break;
+            }
+            else if(finishReason == ChatFinishReason.Stop)
+            {
+                // Handle tool call (e.g., OpenWeatherMap function)
+                ChatToolCall toolCall = res.Data.ToolCalls[0];
+                string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
+
+                conversationMessages.Add(
+                    new FunctionChatMessage(toolCall.FunctionName, chatToolOutput)
+                );
+
+                continue;
+            }
+            else
+            {
+                // Some other finish reason or fallback.
+                break;
+            }
         }
-
-        var finishReason = completion.Value.FinishReason;
-
-        // Handle different completion reasons
-        if (finishReason == ChatFinishReason.Stop)
-        {
-            ConsoleHelper.WriteToConsole($"Response:");
-            ConsoleHelper.WriteToConsole(completion.Value.Content[0].Text);
-            Console.WriteLine();
-            break;
-        }
-        else if (completion.Value?.FinishReason == ChatFinishReason.ToolCalls)
-        {
-            // Handle tool call (e.g., OpenWeatherMap function)
-            ChatToolCall toolCall = completion.Value.ToolCalls[0];
-            string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
-
-            conversationMessages.Add(
-                new FunctionChatMessage(toolCall.FunctionName, chatToolOutput)
-            );
-
-            continue;
-        }
-        else
-        {
-            // Some other finish reason or fallback.
-            break;
-        }
-
-        Console.WriteLine();
     }
 }
