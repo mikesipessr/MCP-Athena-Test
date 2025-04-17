@@ -1,8 +1,11 @@
-﻿using System.Net.Http.Headers;
+﻿using System;
+using System.Net.Http.Headers;
 using Newtonsoft.Json;
 using TestToolsUse.Models;
+using PollyCircuitBreaker;
 
 using static System.Net.WebRequestMethods;
+using Models;
 
 namespace TestToolsUse
 {
@@ -104,6 +107,21 @@ namespace TestToolsUse
             return await response.Content.ReadAsStringAsync();
         }
 
+        private async Task<OperationResponse<string>> GetJsonAsyncWithPolicy(string url)
+        {
+            return await CircuitBreaker.ExecuteWithPolicy(async () =>
+            {
+                TokenResponse tokenResponse = await GetOAuthTokenAsync();
+                _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenResponse.AccessToken);
+                HttpResponseMessage response = await _httpClient.GetAsync(url);
+
+                if (!response.IsSuccessStatusCode)
+                    throw new HttpRequestException($"Error retrieving data from {url}: {response.StatusCode} - {response.ReasonPhrase}");
+
+                return await response.Content.ReadAsStringAsync();
+            });
+        }
+
         /// <summary>
         /// Helper method to send a PUT request with a JSON body and return the JSON response.
         /// </summary>
@@ -137,8 +155,12 @@ namespace TestToolsUse
         // Method to get the patient record by patient ID.
         public async Task<string> GetPatientRecordAsync(string patientId)
         {
-            string patientUrl = PreviewURL + $"{_accountNumber}/patients/{patientId}?showlocalpatientid=true&showinsurance=true";
-            return await GetJsonAsync(patientUrl);
+            var response = await CircuitBreaker.ExecuteWithPolicy(() => (GetJsonAsync(PreviewURL + $"{_accountNumber}/patients/{patientId}?showlocalpatientid=true&showinsurance=true")));
+
+            if (!response.Success)
+                throw new Exception(string.Join("; ", response.ErrorMessages));
+
+            return response.Data;
         }
 
         // Method to get the patient's medications by patient ID.
