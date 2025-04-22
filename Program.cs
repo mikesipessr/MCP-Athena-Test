@@ -5,7 +5,7 @@ using System.ClientModel;
 using TestToolsUse.Utils;
 using TestToolsUse;
 using System.Text;
-
+using PollyCircuitBreaker;
 
 ChatClient? client = null;
 
@@ -100,14 +100,16 @@ while (true)
                 Console.WriteLine();
                 break;
             }
-            else if(finishReason == ChatFinishReason.Stop)
+            else if(finishReason == ChatFinishReason.ToolCalls)
             {
-                ChatToolCall toolCall = res.Data.ToolCalls[0];
-                string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
+                conversationMessages.Add(new AssistantChatMessage(res.Data));
 
-                conversationMessages.Add(
-                    new FunctionChatMessage(toolCall.FunctionName, chatToolOutput)
-                );
+                foreach (ChatToolCall toolCall in res.Data.ToolCalls)
+                {
+                    string chatToolOutput = await chatToolsHelper.HandleToolCallAsync(toolCall, functionMap);
+
+                    conversationMessages.Add(new ToolChatMessage(toolCall.Id, chatToolOutput));
+                }
 
                 continue;
             }
