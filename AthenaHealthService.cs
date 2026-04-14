@@ -17,7 +17,7 @@ namespace TestToolsUse
         private readonly string _clientSecret;
         private readonly string _scope;
         private readonly string _accountNumber;
-        private readonly string PreviewURL = "https://api.preview.platform.athenahealth.com/v1/";
+        private readonly string PreviewURL = "https://athena-api-here";
 
         private readonly HttpClient _httpClient;
 
@@ -43,7 +43,7 @@ namespace TestToolsUse
                 return _cachedToken;
             }
 
-            string tokenUrl = "https://api.preview.platform.athenahealth.com/oauth2/v1/token";
+            string tokenUrl = "https://athena-oauth-token-url";
             var formContent = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 { "grant_type", _grantType },
